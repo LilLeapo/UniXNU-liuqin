@@ -131,10 +131,9 @@ size_mib = 96
 # applog list trimmed to the services the trace reads. DarwinBoot copies the line into a
 # 1024-byte buffer and refuses more than 1000 bytes; keep the final assembled line within1023 bytes.
 kernel_args = [
-  # liuqin first boot: pong arguments with audio, USB and GPU scanout off (no liuqin
-  # driver yet); the UI renders in software on the ABL splash framebuffer. Touch is the
-  # liuqin NT36532 driver (drivers/LiuqinTouch), not pong's Goodix one (pong_touch=0):
-  # liuqin_touch_fw selects the panel's image, 1 CSOT (m81_42_02_0b), 2 Tianma (m81_36_02_0a).
+  # liuqin iPadOS 18.7.10 with Adreno 730 Metal GPU + USB CDC-ACM console + NT36532 touch
+  # (liuqin_touch_fw: 1 CSOT m81_42_02_0b, 2 Tianma m81_36_02_0a), KTZ8866 backlight,
+  # ADSP/PMIC GLINK battery and QCA6490 Wi-Fi.
   "keepsyms=1",
   "cpus=8",
   "pong_allow_unauthenticated_root=1",
@@ -164,8 +163,8 @@ kernel_args = [
   "applog=0",
   "pong_software_keybag=1",
   "pong_display=1",
-  "pong_software_ui=1",
-  "pong_ui_software=1",
+  "pong_software_ui=0",
+  "pong_ui_software=0",
   "pong_touch=0",
   "liuqin_touch=1",
   "liuqin_touch_fw=1",
@@ -173,11 +172,13 @@ kernel_args = [
   "pong_buttons=1",
   "pong_init_path=/pong/init",
   "pong_build=ipados18-22H374",
-  "pong_gpu_scanout=0",
-  "pong_gpu_pool_mib=0",
-  "pong_metal_global=0",
+  "pong_adreno_start=1",
+  "pong_metal=1",
+  "pong_gpu_scanout=1",
+  "pong_gpu_pool_mib=128",
+  "pong_metal_global=1",
   "pong_gpu_lock_max=1",
-  "pong_usb=0",
+  "pong_usb=1",
   "pong_usb_mux=0",
   "pong_usb_iphone=0",
   "pong_rootful=1",

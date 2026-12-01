@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cross-build the Darwin Turnip library for Pong's iOS16.6.1 userland.
+"""Cross-build the Darwin Turnip library for Pong's selected arm64 userland.
 
 Mesa must already contain the UniXNU Darwin backend patches. This compiles
 the library only: it does not install an ICD, publish a GPU, run a workload,
@@ -28,17 +28,26 @@ def main():
     p.add_argument('--developer-dir', type=Path, default=pong_paths.developer_dir())
     a = p.parse_args()
     backend = a.mesa / 'src/freedreno/vulkan/tu_knl_darwin.cc'
-    if 'MIN2(tu_get_system_heap_size(device), info->va_size)' not in backend.read_text():
+    if a.guest_build == '22H374':
+        marker = a.mesa / '.pong-mesa.json'
+        if not marker.is_file():
+            raise SystemExit('Prepare a new source directory with scripts/prepare-pong-mesa.py first')
+        prepared = json.loads(marker.read_text())
+        if (prepared.get('schema'), prepared.get('guest'), prepared.get('native_abi')) != (1, '22H374', 1):
+            raise SystemExit('The prepared Mesa source is not the matching Pong ABI1/22H374 input')
+        if 'tu_darwin_sync_host_batch' not in backend.read_text():
+            raise SystemExit('The prepared source lacks the matching host-ownership backend')
+    elif 'MIN2(tu_get_system_heap_size(device), info->va_size)' not in backend.read_text():
         subprocess.run(['git', 'apply', str(ROOT / 'patches/mesa/0001-pong-scoped-gpu-heap.patch')],
                        cwd=a.mesa, check=True)
-    if 'NativeAdrenoMethodSubmitBatch' not in backend.read_text():
+    if a.guest_build != '22H374' and 'NativeAdrenoAbiVersion = 2' not in (a.abi_directory/'NativeAdrenoABI.h').read_text() and 'NativeAdrenoMethodSubmitBatch' not in backend.read_text():
         subprocess.run(['git','apply',str(ROOT/'patches/mesa/0003-pong-atomic-batches-and-fence-wait.patch')],cwd=a.mesa,check=True)
     copies = a.mesa / 'src/freedreno/vulkan/tu_clear_blit.cc'
-    if 'reserve_buffer_copy_step' not in copies.read_text():
+    if a.guest_build != '22H374' and 'reserve_buffer_copy_step' not in copies.read_text():
         subprocess.run(['git', 'apply', str(ROOT / 'patches/mesa/0004-pong-buffer-copy-allocation-errors.patch')],
                        cwd=a.mesa, check=True)
     abi=a.abi_directory/'NativeAdrenoABI.h'
-    if 'NativeAdrenoMethodSubmitBatch' not in abi.read_text():
+    if 'NativeAdrenoMethodSubmitBatch' not in abi.read_text() and 'NativeAdrenoAbiVersion = 2' not in abi.read_text():
         raise SystemExit('Use the Pong ABI header with negotiated 128-IB submissions: '+str(abi))
     out = a.output_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)
@@ -77,14 +86,17 @@ def main():
         '-Dfreedreno-kmds=darwin', '-Dtu-darwin-abi-dir='+str(a.abi_directory.resolve()),
         '-Dplatforms=macos', '-Dglx=disabled', '-Degl=disabled', '-Dgbm=disabled',
         '-Dopengl=false', '-Dgles1=disabled', '-Dgles2=disabled', '-Dllvm=disabled',
-        '-Dshared-glapi=disabled', '-Dxmlconfig=disabled', '-Dshader-cache=disabled',
+        '-Dshared-glapi=disabled', '-Dxmlconfig=disabled',
+        '-Dshader-cache='+('enabled' if a.guest_build=='22H374' else 'disabled'),
         '-Dtools=', '-Dbuild-tests=false', '-Dvideo-codecs=', '-Dvulkan-layers=',
         '-Dlibunwind=disabled', '-Dlmsensors=disabled', '-Dvalgrind=disabled',
-        '-Dexpat=disabled', '-Dzstd=disabled', '-Dbuildtype=release', '-Db_ndebug=true',
+        '-Dexpat=disabled', '-Dzstd=disabled', '-Dbuildtype=release', '-Doptimization=3', '-Db_ndebug=true',
         # No raw offline variant pack is accepted or generated in this build.
         # Normal runtime IR3 compilation remains available; empty source ID
         # leaves the optional pack exporter inactive rather than relabelling it.
         '-Dtu-builtin-source-id=', '-Dtu-builtin-pack-header=']
+    if 'NativeAdrenoAbiVersion = 2' in abi.read_text():
+        options += ['-Dtu-build-id=87bf1f920b5ab40afb70012cb7ce080d55a2cceb']
     meson = str(a.venv/'bin/meson')
     command = ([meson, 'configure', str(out)] if (out/'build.ninja').exists()
         else [meson, 'setup', str(out), str(a.mesa.resolve()),

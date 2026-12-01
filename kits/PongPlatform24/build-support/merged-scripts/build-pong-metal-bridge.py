@@ -63,7 +63,7 @@ cmd=['xcrun','clang++','-target',target,'-isysroot',sdk,
 subprocess.run(cmd,env=env,check=True)
 manifest=out/'Cargo.toml'
 manifest.write_text('\n'.join([
-    '[package]','name="pong-metal-bridge"','version="0.1.0"','edition="2024"','rust-version="1.98"','[workspace]',
+    '[package]','name="pong-metal-bridge"','version="0.1.0"','edition="2024"','[workspace]',
     '[lib]','crate-type=["staticlib"]','path='+json.dumps(str(ROOT/'drivers/PongMetal/bridge/lib.rs')),
     '[features]','ipados18=[]','[dependencies]',
     'metal2vulkan={path='+json.dumps(str(a.translator/'crates/metal2vulkan'))+',features=["ash"]}',

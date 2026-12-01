@@ -389,11 +389,27 @@ static bool initialize() {
  if(firmwarePhy && (!gcc.open(0x100000,0xa0000) || !(gcc.r(0x49004)&0x80000000) ||
     (gcc.r(0x49018)&0x80000001)!=1 || (gcc.r(0x49024)&0x80000001)!=1))return false;
  if(!core.open(0xa600000,0xe000)||!qscratch.open(0xa6f8800,0x400))return false;
+ if(!firmwarePhy) {
+  // dwc3_qcom_select_utmi_clk(): after cold USB30_PRIM GDSC power-on, switch
+  // QSCRATCH general-cfg from PIPE3 to UTMI so DWC3 core clocks run on eUSB2.
+  uint32_t cfg=qscratch.r(0x08);
+  cfg|=(1u<<8);qscratch.w(0x08,cfg);IODelay(100);
+  cfg|=(1u<<0)|(1u<<3);qscratch.w(0x08,cfg);IODelay(100);
+  cfg&=~(1u<<8);qscratch.w(0x08,cfg);IODelay(100);
+ }
  auto id=core.r(DWC3_GSNPSID)&0xffff0000;
  if(id!=0x55330000 && id!=0x55340000 && id!=0x33310000)return false;
- if(((core.r(DWC3_GCTL)>>12)&3)!=2){IOLog("PongUSB: firmware did not hand off device role\n");return false;}
+ if(((core.r(DWC3_GCTL)>>12)&3)!=2) {
+  if(firmwarePhy){IOLog("PongUSB: firmware did not hand off device role\n");return false;}
+  // Cold GDSC power-on resets GCTL to OTG(3); force device mode and ungate clocks.
+  core.w(DWC3_GCTL,(core.r(DWC3_GCTL)&~(3u<<12))|DWC3_GCTL_PRTCAPDIR(DWC3_GCTL_PRTCAP_DEVICE)|DWC3_GCTL_DSBLCLKGTNG);
+ }
+ core.w(DWC3_GUSB2PHYCFG(0),core.r(DWC3_GUSB2PHYCFG(0))&~(DWC3_GUSB2PHYCFG_SUSPHY|DWC3_GUSB2PHYCFG_ENBLSLPM));
  core.w(DWC3_DCTL,core.r(DWC3_DCTL)&~DWC3_DCTL_RUN_STOP);
- if(!wait(DWC3_DSTS,DWC3_DSTS_DEVCTRLHLT,DWC3_DSTS_DEVCTRLHLT,250))return false;
+ if(!wait(DWC3_DSTS,DWC3_DSTS_DEVCTRLHLT,DWC3_DSTS_DEVCTRLHLT,250)) {
+  if(firmwarePhy)return false;
+  IOLog("PongUSB: pre-reset DEVCTRLHLT timeout after cold GDSC; continuing to CSFTRST\n");
+ }
  core.w(DWC3_DEVTEN,0);core.w(DWC3_DALEPENA,0);
  // DMA RAM needs a Normal non-cacheable mapping for memset/memcpy and
  // unaligned USB payloads. Device-MMIO attributes belong only to registers.
@@ -417,7 +433,8 @@ static bool initialize() {
  if(muxEnabled){device[4]=0;device[8]=0xac;device[9]=5;device[10]=0xa8;device[11]=0x12;}
  bridgeStarted=mach_absolute_time();sessionStartMs=phyNow();
  resetEndpoints();if(failed)return false;
- core.w(DWC3_DEVTEN,0xf);log.open(0x85200000,0x200000);
+ // liuqin ramoops console ring is at 0xa7000000 (2 MiB); 0x85200000 is pong.
+ core.w(DWC3_DEVTEN,0xf);log.open(0xa7000000,0x200000);
  usbStat(11,log.p?1:0);usbStat(14,muxEnabled?1:0);
  // Pong uses an external PMIC/Type-C session detector. RUN_STOP without
  // the Qualcomm glue's VBUS override starts the core but never attaches.

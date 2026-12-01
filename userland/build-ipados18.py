@@ -1725,10 +1725,13 @@ def refresh_metal(a):
             if path.is_symlink(): raise RuntimeError('Plugin must contain ordinary owned files')
             os.chown(path, 0, 0)
             os.chmod(path, 0o755 if path.is_dir() or path.name != 'Info.plist' else 0o644)
+        import metal_services18
+        metal_changes = metal_services18.configure(out / 'system-mount')
     finally:
         run(['hdiutil', 'detach', device])
     dump(runtime / 'os-metal-update.json', dict(build='22H374',
          path='/System/Library/Extensions/PongAdrenoMetal.bundle', data_modified=False,
+         metal_services=metal_changes,
          publication='real CP/fence and runtime ABI prerequisites; stock discovery',
          hardware_acceleration_confirmed=False, image_verification='skipped by request'))
 

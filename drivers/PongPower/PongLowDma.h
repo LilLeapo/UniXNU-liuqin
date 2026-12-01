@@ -44,7 +44,17 @@ static inline bool usbHandoff(bool *phyRetained=nullptr) {
  if(chosen)chosen->release();
  if(record[3]!=3)IOLog("PongUSB: firmware ownership stage=%llu status=%llx flags=%llx; PHY retention not certified\n",status[0],status[1],record[3]);
  if(phyRetained)*phyRetained=(record[3]&1)!=0;
- return record[0]==1&&record[1]==0xa600000&&record[2]==0&&!(record[3]&~3ull)&&(record[3]&2);
+ if(record[0]==1&&record[1]==0xa600000&&record[2]==0&&!(record[3]&~3ull)&&(record[3]&2))return true;
+ // liuqin UEFI (uefi-liuqin) does not ship UsbfnIo, so DarwinBoot leaves
+ // pong-usb-handoff unset while still reserving pong-usb-dma. Allow cold
+ // board eUSB2/DWC3 bring-up when that independent DMA lease is valid.
+ uint64_t dmaProbe=0;
+ if(record[0]==0&&usbAddress(dmaProbe)) {
+  if(phyRetained)*phyRetained=false;
+  IOLog("PongUSB: no UEFI UsbfnIo handoff record; proceeding with cold board PHY/DWC3 bring-up\n");
+  return true;
+ }
+ return false;
 }
 }
 #endif

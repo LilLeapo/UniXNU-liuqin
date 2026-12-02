@@ -66,6 +66,11 @@ extra_args = [
   "--library-only=com.apple.iokit.IOSurface",
   "--library-only=com.apple.iokit.IOReportFamily",
   "--library-only=com.apple.iokit.IOSlowAdaptiveClockingFamily",
+  "--library-only=com.apple.driver.AppleARMPlatform",
+  "--library-only=com.apple.driver.AppleARMWatchdogTimer",
+  "--library-only=com.apple.driver.ApplePMGR",
+  "--library-only=com.apple.driver.AppleEffaceableStorage",
+  "--library-only=com.apple.driver.AppleMobileFileIntegrity",
 ]
 [firmware]
 config = "liuqin"
@@ -162,11 +167,11 @@ kernel_args = [
   "ignition_level=1",
   "dyld_flags=0x8",
   "launchd_rd=md0",
-  "pong_backlight=1",
-  "fb_threads=1",
+  "pong_backlight=0",
+  "fb_threads=4",
   "fb_filter=0",
   "pong_ram_banks=0",
-  "pong_cpu_policy=0",
+  "pong_cpu_policy=2",
   "applog=0",
   "pong_software_keybag=1",
   "pong_display=1",

@@ -822,7 +822,7 @@ jobs:
             # Default compiler check is mtime+size; a restored cache and a fresh
             # checkout both change mtime, which would invalidate everything.
             printf 'CCACHE_COMPILERCHECK=content\n'
-            printf 'CCACHE_SLOPPINESS=time_macros,include_file_ctime,include_file_mtime,file_stat_matches\n'
+            printf 'CCACHE_SLOPPINESS=time_macros,include_file_ctime,include_file_mtime\n'
             # 913 XNU translation units plus the kit's own objects need more than
             # 2 GB, and GitHub's cache quota is 10 GB per repository. 4 GB holds
             # one generation at full width and leaves room for the previous one
@@ -1140,10 +1140,11 @@ jobs:
               p = work / rel
               b = bytearray(p.read_bytes())
               n = b.count(old_cpu)
-              if n != 1:
-                  raise SystemExit(f'{rel}: expected 1 AppleARMCPU cpu match, found {n}')
-              idx = b.index(old_cpu)
-              b[idx:idx + len(old_cpu)] = new_cpu
+              if n == 1:
+                  idx = b.index(old_cpu)
+                  b[idx:idx + len(old_cpu)] = new_cpu
+              elif n != 0:
+                  raise SystemExit(f'{rel}: expected 0 or 1 AppleARMCPU cpu match, found {n}')
               kbase = 0 if rel == 'kernel/kernel.macho' else b.find(orig_hdr)
               if kbase < 0:
                   raise SystemExit(f'{rel}: kernel.macho header not found')
@@ -1151,7 +1152,16 @@ jobs:
                   raise SystemExit(f'{rel}: _PE_create_console+0x1ac mismatch')
               struct.pack_into('<I', b, kbase + cbz_fo, 0xd503201f)
               p.write_bytes(b)
-              print(f'patched AppleARMCPU cpu->xpu and _PE_create_console verbose NOP in {rel}')
+              print(f'patched AppleARMCPU (matches={n}) and _PE_create_console verbose NOP in {rel}')
+
+          import json
+          layout = json.loads(Path('ci-volume-layout.json').read_text())
+          km_bytes = (work / 'kernel/kernel.macho').read_bytes()
+          for vol in ('systemos', 'data'):
+              u = layout[vol]['uuid'].encode('ascii')
+              if u not in km_bytes:
+                  raise SystemExit(f'kernel.macho missing expected {vol} UUID {u.decode()} (stale ccache?)')
+          print('verified kernel.macho embeds matching SystemOS and Data UUIDs')
 
           payload = work / 'payload/payload.img'
           pb = payload.read_bytes()

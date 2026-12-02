@@ -380,6 +380,8 @@ def main():
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--early-security-init', action='append', default=[], metavar='BUNDLE=ORIGINAL_VA',
                         help='Explicit original void(void) policy initializer, called before lockdown; requires source ABI')
+    parser.add_argument('--library-only', action='append', default=[], metavar='BUNDLE',
+                        help='Retain executable code and symbols for BUNDLE while stripping IOKitPersonalities/autoload')
     args = parser.parse_args()
     initializers = {}
     for request in args.early_security_init:
@@ -387,9 +389,15 @@ def main():
         if not separator or not identifier or identifier in initializers:
             parser.error('Use one BUNDLE=ORIGINAL_VA initializer per module')
         initializers[identifier] = int(address, 0)
+    native_data = args.kernel.read_bytes()
     original_data = args.prelinked.read_bytes()
     slide = auto_slide(original_data) if args.slide.strip() == 'auto' else int(args.slide, 0)
-    image, report = emit(args.kernel.read_bytes(), original_data, args.root, slide, initializers)
+    library_only = set(args.library_only)
+    if library_only:
+        closure = plan(native_data, original_data, args.root, slide, verify_images=False)
+        library_only &= set(closure['components'])
+    image, report = emit(native_data, original_data, args.root, slide, initializers,
+                         library_only_components=library_only)
     if args.output.exists():
         raise SystemExit('Refuse to overwrite an existing candidate')
     args.output.parent.mkdir(parents=True, exist_ok=True)

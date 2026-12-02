@@ -59,7 +59,14 @@ kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_PONG/mach.development.pong"
 # on different pages.
 slide = "auto"
 roots = ["com.apple.kec.corecrypto", "com.apple.kec.pthread", "com.apple.filesystems.apfs",
-         "com.apple.kec.Compression", "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib"]
+         "com.apple.kec.Compression", "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+         "com.apple.iokit.IOGPUFamily"]
+extra_args = [
+  "--library-only=com.apple.iokit.IOGPUFamily",
+  "--library-only=com.apple.iokit.IOSurface",
+  "--library-only=com.apple.iokit.IOReportFamily",
+  "--library-only=com.apple.iokit.IOSlowAdaptiveClockingFamily",
+]
 [firmware]
 config = "liuqin"
 dsc = "Platforms/Xiaomi/liuqinPkg/liuqin.dsc"

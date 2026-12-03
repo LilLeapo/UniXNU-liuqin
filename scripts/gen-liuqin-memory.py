@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Write configs/liuqin-memory-sm8475.json: liuqin DRAM, reserved ranges and allocatable RAM.
 
-DRAM is the /memory of the Xiaomi Pad 6 Pro 8 GB unit as the stock ABL handed it to a
-development loader (iPadOS-liuqin NOTES.md 6.2, five banks with 2/2 cells). The 12 GB
-variant adds a bank; pass --dram to describe another unit.
+DRAM is the /memory of the Xiaomi Pad 6 Pro 12 GB unit as captured from the stock ABL
+(private capture 2026-12-03, six banks). Pass --dram to describe another unit.
 
 Reserved is the union of
   * the reserved-memory of the pinned mainline liuqin tree (the SM8450 base, the SM8475
@@ -42,12 +41,13 @@ def fetch_mainline() -> None:
             (MAINLINE / name).write_bytes(r.read())
         print(f"fetched {name} at {MAINLINE_COMMIT[:8]}")
 
-DRAM_8GB = [
+DRAM_12GB = [
     (0x80000000, 0x6A000000),
     (0xF1400000, 0x0EC00000),
-    (0x800000000, 0x39700000),
-    (0x839D00000, 0x01E00000),
-    (0x840000000, 0x140000000),
+    (0x800000000, 0x37500000),
+    (0x900000000, 0x180000000),
+    (0x840000000, 0xC0000000),
+    (0x837B00000, 0x01E00000),
 ]
 
 # [MemoryMap] of the stock uefiplat.cfg (uefi_a, FFS DDE58710-41CD-4306-DBFB-3FA90BB1D2DD)
@@ -122,6 +122,23 @@ def pong_reserved() -> list[tuple[str, int, int]]:
     return [(f"pong:{r['name']}", int(r["base"], 0), int(r["size"], 0)) for r in data["reserved"]]
 
 
+def contiguous_runs(banks):
+    """Coalesce exactly adjacent, non-overlapping [base, base+size) banks."""
+    runs = []
+    for base, size in sorted(banks):
+        if size <= 0 or base < 0:
+            raise ValueError(f"invalid DRAM bank {base:#x}+{size:#x}")
+        if runs:
+            prev, length = runs[-1]
+            if base < prev + length:
+                raise ValueError(f"overlapping DRAM bank at {base:#x}")
+            if base == prev + length:
+                runs[-1] = (prev, length + size)
+                continue
+        runs.append((base, size))
+    return runs
+
+
 def subtract(banks, holes):
     free = list(banks)
     for _, hb, hs in holes:
@@ -140,19 +157,15 @@ def subtract(banks, holes):
     return sorted((b, s) for b, s in free if s >= 0x1000)
 
 
-def dts_block(dram, reserved) -> str:
+def dts_block(runs, reserved) -> str:
     """The memory node and reserved-memory of dts/liuqin.dts: every distinct reserved range in
     (base, size) order, no-map; an exact duplicate keeps the first source's name."""
     def cells(v):
         return f"{v >> 32:#x} {v & 0xFFFFFFFF:#x}"
-    # devicetree.generate() requires exactly one contiguous DRAM range: keep the
-    # largest bank as /memory and reserve the rest so XNU never allocates from them.
-    dram = sorted(dram, key=lambda bs: bs[1])
-    single = [dram[-1]]
-    rest = dram[:-1]
-    lines = ["    /* 8 GB unit, stock ABL /memory. Single contiguous DRAM range for the XNU ADT. */",
-             '    memory@840000000 { device_type = "memory"; reg = <'
-             + " ".join(f"{cells(b)} {cells(s)}" for b, s in single) + ">; };",
+    # The ADT converter accepts one contiguous span, not necessarily one ABL bank.
+    *rest, (base, size) = sorted(runs, key=lambda r: r[1])
+    lines = ["    /* Stock ABL /memory. Single contiguous DRAM range for the XNU ADT. */",
+             f'    memory@{base:x} {{ device_type = "memory"; reg = <{cells(base)} {cells(size)}>; }};',
              "    reserved-memory {",
              "        #address-cells = <2>;",
              "        #size-cells = <2>;",
@@ -172,14 +185,17 @@ def dts_block(dram, reserved) -> str:
 
 def write_dts(path: Path, block: str) -> None:
     text = path.read_text(encoding="utf-8")
-    start = text.index("    /* 8 GB unit, stock ABL /memory. */")
+    marker = re.search(r"^    /\* .*Single contiguous DRAM range for the XNU ADT\. \*/$", text, re.M)
+    if not marker:
+        raise ValueError(f"{path}: missing generated memory block")
+    start = marker.start()
     end = text.index("\n    };\n", text.index("    reserved-memory {", start)) + len("\n    };\n")
     path.write_text(text[:start] + block + text[end:], encoding="utf-8", newline="\n")
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dram", help="comma separated base:size pairs, default the measured 8 GB unit")
+    ap.add_argument("--dram", help="comma separated base:size pairs, default the measured 12 GB unit")
     ap.add_argument("--out", type=Path, default=ROOT / "configs" / "liuqin-memory-sm8475.json")
     ap.add_argument("--dts", type=Path, default=ROOT / "dts" / "liuqin.dts",
                     help="rewrite the memory and reserved-memory of this DTS (empty to skip)")
@@ -190,16 +206,17 @@ def main() -> int:
     missing = [n for n in MAINLINE_FILES if not (MAINLINE / n).is_file()]
     if missing:
         raise SystemExit(f"{MAINLINE} lacks {missing}: run with --fetch")
-    dram = DRAM_8GB
+    dram = DRAM_12GB
     if args.dram:
         dram = [tuple(int(v, 0) for v in pair.split(":")) for pair in args.dram.split(",")]
     reserved = sorted(mainline_reserved() + UEFIPLAT + pong_reserved(), key=lambda r: (r[1], r[2]))
-    allocatable = subtract(sorted(dram), reserved)
+    runs = contiguous_runs(dram)
+    allocatable = subtract(runs, reserved)
     doc = {
         "format": "pong-sm8475-dram-v1",
         "board": "liuqin",
         "physical_bytes": sum(s for _, s in dram),
-        "source": "DRAM: stock ABL /memory of the 8 GB unit (iPadOS-liuqin NOTES 6.2); reserved: union of "
+        "source": "DRAM: stock ABL /memory of this 12 GB unit (private capture 2026-12-03); reserved: union of "
                   "mainline liuqin fe81794b, stock uefiplat.cfg V14.0.9.0.TMYCNXM and the pong SM8475 capture",
         "dram": [{"base": hex(b), "size": hex(s)} for b, s in sorted(dram)],
         "reserved": [{"name": n, "base": hex(b), "size": hex(s)} for n, b, s in reserved],
@@ -209,7 +226,7 @@ def main() -> int:
     }
     args.out.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8", newline="\n")
     if args.dts:
-        write_dts(args.dts, dts_block(dram, reserved))
+        write_dts(args.dts, dts_block(runs, reserved))
     total = sum(s for _, s in allocatable)
     print(f"{args.out.name}: {len(dram)} banks {doc['physical_bytes'] / 2**30:.2f} GiB, "
           f"{len(reserved)} reserved, {len(allocatable)} allocatable ranges {total / 2**30:.2f} GiB")

@@ -8,11 +8,11 @@ blobs of the selected partitions are fetched with HTTP range requests.
 
 Outputs (in --out, never committed):
   <partition>.img          vendor_boot, uefi, dtbo by default
-  liuqin-cape.dtb          the "Cape SoC" base DTB of vendor_boot, for the boot image
+  liuqin-cape.dtb          the hardware-matched base DTB of vendor_boot, for the boot image
   stock-manifest.json      sizes and sha256 of everything written
 
-  python3 tools/fetch-liuqin-stock.py --package liuqin-ota.zip --out ../liuqin-stock
-  python3 tools/fetch-liuqin-stock.py --package https://.../liuqin-ota_full-...zip --out ../liuqin-stock
+  python3 tools/fetch-liuqin-stock.py --package liuqin-ota.zip --soc-id 0x213 --dtb-idx 2 --out ../liuqin-stock
+  python3 tools/fetch-liuqin-stock.py --package https://.../liuqin-ota_full-...zip --soc-id 0x213 --dtb-idx 2 --out ../liuqin-stock
 
 uefi.img is the stock uefi.elf: give it to uefi-liuqin scripts/import-liuqin-binaries.py.
 """
@@ -23,6 +23,7 @@ import bz2
 import hashlib
 import json
 import lzma
+import shutil
 import struct
 import sys
 import urllib.request
@@ -234,13 +235,15 @@ def fdt_prop(dtb: bytes, wanted: str) -> bytes | None:
     return None
 
 
-def cape_dtb(vendor_boot: bytes) -> tuple[bytes, list]:
+def cape_dtb(vendor_boot: bytes, soc_id: int, dtb_idx: int) -> tuple[bytes, list]:
     if vendor_boot[:8] != b"VNDRBOOT":
         raise SystemExit("vendor_boot.img has no VNDRBOOT header")
     # vendor_boot_img_hdr_v3/v4: magic[8], header_version, page_size, kernel_addr, ramdisk_addr,
     # vendor_ramdisk_size, cmdline[2048], tags_addr, name[16], header_size, dtb_size, dtb_addr.
     version, page, _, _, ramdisk_size = struct.unpack_from("<IIIII", vendor_boot, 8)
     header_size, dtb_size = struct.unpack_from("<II", vendor_boot, 28 + 2048 + 4 + 16)
+    if version not in (3, 4) or not page:
+        raise SystemExit("invalid vendor_boot version/page size")
     dtb_off = -(-header_size // page) * page + -(-ramdisk_size // page) * page
     blob = vendor_boot[dtb_off:dtb_off + dtb_size]
     found, pos = [], 0
@@ -248,28 +251,70 @@ def cape_dtb(vendor_boot: bytes) -> tuple[bytes, list]:
         if blob[pos:pos + 4] != b"\xd0\x0d\xfe\xed":
             break
         size = struct.unpack_from(">I", blob, pos + 4)[0]
+        if size < 40 or size > len(blob) - pos:
+            raise SystemExit(f"invalid DTB size at offset {pos}")
         dtb = blob[pos:pos + size]
         model = (fdt_prop(dtb, "model") or b"").rstrip(b"\0").decode(errors="replace")
         msm = fdt_prop(dtb, "qcom,msm-id") or b""
+        if len(msm) % 8:
+            raise SystemExit(f"invalid qcom,msm-id pairs at index {len(found)}")
         found.append({"index": len(found), "model": model, "bytes": size,
                       "msm_id": [hex(v) for v in struct.unpack(f">{len(msm) // 4}I", msm)]})
         found[-1]["data"] = dtb
         pos += size
-    cape = [d for d in found if d["model"].endswith("Cape SoC")]
-    if len(cape) != 1:
-        raise SystemExit(f"expected one 'Cape SoC' DTB, found {[d['model'] for d in found]}")
-    return cape[0]["data"], [{k: v for k, v in d.items() if k != "data"} for d in found]
+    # qcom,msm-id contains (SoC ID, revision) pairs. Match the SoC independently
+    # of the ABL index: ambiguity or disagreement is not evidence for a selection.
+    indices = [d["index"] for d in found if hex(soc_id) in d["msm_id"][::2]]
+    if indices != [dtb_idx]:
+        raise SystemExit(f"SoC {soc_id:#x} matches DTB indices {indices}; expected only ABL index {dtb_idx}")
+    return found[dtb_idx]["data"], [{k: v for k, v in d.items() if k != "data"} for d in found]
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--package", required=True, help="full OTA zip (path or https URL), or payload.bin")
-    ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--partition", action="append", help=f"partition to extract (default {DEFAULT_PARTITIONS})")
+    source = ap.add_mutually_exclusive_group(required=True)
+    source.add_argument("--package", help="full OTA zip (path or https URL), or payload.bin")
+    source.add_argument("--adb-stock", nargs=3, metavar=("VENDOR_BOOT", "UEFI", "DTBO"), help="local read-only images")
+    ap.add_argument("--build", default="unknown", help="stock build identifier")
+    ap.add_argument("--soc-id", type=lambda v: int(v, 0), help="device /sys/devices/soc0/soc_id")
+    ap.add_argument("--dtb-idx", type=int, help="device ro.boot.dtb_idx (zero-based)")
+    ap.add_argument("--firmware-dir", type=Path, help="include touch/ and fw/ from this private input directory")
+    ap.add_argument("--out", required=True, type=Path, help="new or empty private output directory")
+    ap.add_argument("--partition", action="append", help=f"OTA partitions (default {DEFAULT_PARTITIONS})")
     args = ap.parse_args()
     wanted = args.partition or DEFAULT_PARTITIONS
+    if args.adb_stock and args.partition:
+        ap.error("--partition applies only to --package")
+    if "vendor_boot" in wanted and (args.soc_id is None or args.dtb_idx is None):
+        ap.error("vendor_boot selection requires measured --soc-id and --dtb-idx")
+    if args.out.exists() and any(args.out.iterdir()):
+        ap.error("use an empty output directory; do not mix old and new stock files")
+    if args.adb_stock:
+        parts = ((name, Path(path).read_bytes()) for name, path in zip(DEFAULT_PARTITIONS, args.adb_stock))
+    else:
+        parts = ota_images(args.package, wanted)
+    args.out.mkdir(parents=True, exist_ok=True)
+    record = {"build": args.build, "source": "adb-readonly" if args.adb_stock else args.package, "files": {}}
+    for name, image in parts:
+        if name == "vendor_boot":
+            dtb, table = cape_dtb(image, args.soc_id, args.dtb_idx)
+            (args.out / "liuqin-cape.dtb").write_bytes(dtb)
+            record.update(soc_id=hex(args.soc_id), dtb_idx=args.dtb_idx, vendor_boot_dtbs=table)
+            print(f"selected DTB {args.dtb_idx}: {table[args.dtb_idx]['model']}, {len(dtb)} bytes")
+        (args.out / f"{name}.img").write_bytes(image)
+    if args.firmware_dir:
+        for name in ("touch", "fw"):
+            shutil.copytree(args.firmware_dir / name, args.out / name)
+    for f in sorted(args.out.rglob("*")):
+        if f.is_file():
+            record["files"][f.relative_to(args.out).as_posix()] = {
+                "bytes": f.stat().st_size, "sha256": hashlib.sha256(f.read_bytes()).hexdigest()}
+    (args.out / "stock-manifest.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return 0
 
-    src = Source(args.package)
+
+def ota_images(package, wanted):
+    src = Source(package)
     base = 0
     if src.read(0, 4) != b"CrAU":
         base, _ = zip_member(src, "payload.bin")
@@ -284,21 +329,8 @@ def main() -> int:
     if missing:
         raise SystemExit(f"not in the payload: {missing}; available: {sorted(parts)}")
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    record = {"package": args.package, "partitions": {}}
     for name in wanted:
-        image = extract(src, base, data_start, block, parts[name])
-        (args.out / f"{name}.img").write_bytes(image)
-        record["partitions"][name] = {"bytes": len(image), "sha256": hashlib.sha256(image).hexdigest()}
-        print(f"{name}.img: {len(image)} bytes")
-    if "vendor_boot" in wanted:
-        dtb, table = cape_dtb((args.out / "vendor_boot.img").read_bytes())
-        (args.out / "liuqin-cape.dtb").write_bytes(dtb)
-        record["vendor_boot_dtbs"] = table
-        record["liuqin-cape.dtb"] = {"bytes": len(dtb), "sha256": hashlib.sha256(dtb).hexdigest()}
-        print(f"liuqin-cape.dtb: {len(dtb)} bytes from {len(table)} base DTBs")
-    (args.out / "stock-manifest.json").write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
-    return 0
+        yield name, extract(src, base, data_start, block, parts[name])
 
 
 if __name__ == "__main__":

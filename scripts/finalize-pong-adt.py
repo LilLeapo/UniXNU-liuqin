@@ -26,7 +26,7 @@ artifact, with the raw payload as its ramdisk.
 image name, the DRAM and window sizes and the kernel slot. pong keeps the slot
 empty. liuqin ("kernel_slot": "firmware") boots with one RAM-only `fastboot boot`
 from the stock ABL, so its kernel slot is the firmware: the gzip(BootShim + FD)
-stream of release's boot.img, followed by --abl-dtb (the stock Cape SoC DTB the
+stream of release's boot.img, followed by --abl-dtb (the stock CapeP base DTB the
 ABL selects by msm-id) in place of the hardware DTB release appended.
 """
 import argparse

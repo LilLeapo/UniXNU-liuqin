@@ -3,7 +3,7 @@
 
 UniXNU's current bootimg.verify assumes the legacy header layout. Use the same
 verified shim compiler and Mu-Silicium mkbootimg with the v4 reader pong and liuqin
-share: --device liuqin --uefi ../uefi-liuqin --dtb <stock Cape DTB of vendor_boot>.
+share: --device liuqin --uefi ../uefi-liuqin --dtb <stock CapeP DTB of vendor_boot>.
 """
 import argparse
 import gzip
@@ -62,7 +62,7 @@ def main():
     parser.add_argument('--uefi', type=Path, help='Mu-Silicium checkout (default ../Mu-Silicium)')
     parser.add_argument('--dtb', type=Path,
                         help='DTB the ABL selects by msm-id/board-id (default Resources/DTBs/<device>.dtb); '
-                             'for liuqin the stock Cape DTB of vendor_boot, tools/fetch-liuqin-stock.py')
+                             'for liuqin the stock CapeP DTB of vendor_boot, tools/fetch-liuqin-stock.py')
     args = parser.parse_args()
     uefi = args.uefi or ROOT / 'Mu-Silicium'
     device = args.device

@@ -1,8 +1,8 @@
 {
   "format": "pong-sm8475-dram-v1",
   "board": "liuqin",
-  "physical_bytes": 8389656576,
-  "source": "DRAM: stock ABL /memory of the 8 GB unit (iPadOS-liuqin NOTES 6.2); reserved: union of mainline liuqin fe81794b, stock uefiplat.cfg V14.0.9.0.TMYCNXM and the pong SM8475 capture",
+  "physical_bytes": 12648972288,
+  "source": "DRAM: stock ABL /memory of this 12 GB unit (private capture 2026-12-03); reserved: union of mainline liuqin fe81794b, stock uefiplat.cfg V14.0.9.0.TMYCNXM and the pong SM8475 capture",
   "dram": [
     {
       "base": "0x80000000",
@@ -14,15 +14,19 @@
     },
     {
       "base": "0x800000000",
-      "size": "0x39700000"
+      "size": "0x37500000"
     },
     {
-      "base": "0x839d00000",
+      "base": "0x837b00000",
       "size": "0x1e00000"
     },
     {
       "base": "0x840000000",
-      "size": "0x140000000"
+      "size": "0xc0000000"
+    },
+    {
+      "base": "0x900000000",
+      "size": "0x180000000"
     }
   ],
   "reserved": [
@@ -529,7 +533,11 @@
     },
     {
       "base": "0xa3f00000",
-      "size": "0x2100000"
+      "size": "0x2c80000"
+    },
+    {
+      "base": "0xa6e40000",
+      "size": "0xc0000"
     },
     {
       "base": "0xa7600000",
@@ -565,7 +573,7 @@
     },
     {
       "base": "0x840000000",
-      "size": "0x140000000"
+      "size": "0x240000000"
     }
   ],
   "policy": "Intersect with current UEFI EfiConventionalMemory and claim each range; exclude firmware GOP at runtime; never reclaim BootServices/RuntimeServices or reserved descriptors"

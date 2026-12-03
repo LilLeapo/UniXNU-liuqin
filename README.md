@@ -16,7 +16,7 @@ SoC 层的实现（CPU、GIC、UFS、PMIC 按键、Adreno 730、QCA6490、Darwin
 
 | 项 | liuqin | 文件 |
 | --- | --- | --- |
-| 内存 | 8 GB 版，ABL 实测 5 段 DRAM；保留区取主线 DTS、原厂 uefiplat.cfg 和 pong 同 BSP 抓取的并集 | `configs/liuqin-memory-sm8475.json`，`scripts/gen-liuqin-memory.py` |
+| 内存 | 12 GB 版，ABL 实测 6 段 DRAM；保留区取主线 DTS、原厂 uefiplat.cfg 和 pong 同 BSP 抓取的并集 | `configs/liuqin-memory-sm8475.json`，`scripts/gen-liuqin-memory.py` |
 | 设备树 | `dts/liuqin.dts`（内存、保留区、触控、按键；UFS/PCIe0 与 pong 相同） | `dts/liuqin.dts` |
 | 屏幕 | 1800×2880，双 DSI LCD，ABL 持续点亮；第一版走 GOP 帧缓冲、2 倍缩放 | `configs/liuqin-board.json` |
 | 背光 | KTZ8866（i2c1 0x11），暂无驱动，沿用 ABL 的亮度 | 同上 |
@@ -24,7 +24,7 @@ SoC 层的实现（CPU、GIC、UFS、PMIC 按键、Adreno 730、QCA6490、Darwin
 | 身份 | 直接用 IPSW 本身的 iPad7,11 / J171AP，iPad 界面 | 同上 |
 | 内核配置 | 第一版只开启动必需的部分：ramoops 日志、电源/音频、GPU、Wi-Fi 先关 | `configs/liuqin_ipados18_defconfig` |
 | UEFI | liuqinPkg：FD 0xA7100000/3 MiB、SimpleFb GOP、厂商模块可选 pong 或 liuqin 原厂 | uefi-liuqin |
-| 启动 DTB | 原厂 vendor_boot 里的 “Cape SoC” 基础 DTB（ABL 按 msm-id/board-id 选择） | `tools/fetch-liuqin-stock.py` |
+| 启动 DTB | 原厂 vendor_boot 里的 CapeP 基础 DTB（SoC `0x213`、ABL 索引 `2` 必须一致） | `tools/fetch-liuqin-stock.py` |
 
 主线 DTS（GPL-2.0）不随仓库提交；重新生成内存表时用
 `python3 scripts/gen-liuqin-memory.py --fetch`，它会把固定版本 fe81794b 的三个文件下载到被忽略的 `reference/mainline/`。
@@ -38,9 +38,8 @@ SoC 层的实现（CPU、GIC、UFS、PMIC 按键、Adreno 730、QCA6490、Darwin
 
 0. 在 `uefi-liuqin` 的 Settings → Secrets and variables → Actions 里添加 secret
    `LIUQIN_ARTIFACT_PASSWORD`（至少 12 位）。仓库是公开的，产物只以这个密码加密的 7z 上传，没有它工作流会直接停下。
-1. 原厂输入（Cape DTB 和 `uefi.elf`）取自平板当前版本 **V14.0.9.0.TMYCNXM** 的线刷包，
-   以同一密码加密成 7z，放在 `uefi-liuqin` 的 Release `stock-V14.0.9.0.TMYCNXM`，工作流默认使用它。
-   换版本时，也可以填 `ota_url`，改用小米完整 OTA 包（里面有 `payload.bin`）。
+1. 本机使用 **OS2.0.6.0.VMYCNXM** 的原厂输入，基础 DTB 取自 `vendor_boot` 第 2 项 CapeP。`liuqin-cape.dtb` 仅为兼容文件名。
+   只使用已核对的加密 stock release。独立的上游 UEFI 工作流从其自身仓库取 release；不要填写 `ota_url`：其旧脚本会选择第 1 项 Cape。
 2. 在 `uefi-liuqin` 上运行 Actions → **liuqin UEFI**。
    `binaries` 先选 `pong`（公开的 SM8475 模块）；不行再选 `liuqin`（从原厂 `uefi.elf` 导入原厂模块，本地测试 96 个里匹配到 93 个，缺的 3 个是 pong 专有或不需要的）。
 3. 下载产物，用 `7z x liuqin-uefi.7z` 输入密码解出 `Mu-liuqin.img`，平板进 fastboot 后：
@@ -55,7 +54,7 @@ SoC 层的实现（CPU、GIC、UFS、PMIC 按键、Adreno 730、QCA6490、Darwin
 本地也可以只提取原厂输入：
 
 ```sh
-python3 tools/fetch-liuqin-stock.py --package <OTA zip 路径或 https 链接> --out ../liuqin-stock
+python3 tools/fetch-liuqin-stock.py --package <OTA zip 路径或 https 链接> --soc-id 0x213 --dtb-idx 2 --out ../liuqin-stock
 ```
 
 ### 阶段 2：内核到桌面
@@ -63,7 +62,7 @@ python3 tools/fetch-liuqin-stock.py --package <OTA zip 路径或 https 链接> -
 沿用 pong 的 `package.yml`（macOS runner）：内核、payload 和带 `PONGFAT1` 封装的启动镜像。
 还需要做的：
 
-- `scripts/finalize-pong-adt.py` 和 `package.yml` 改用 liuqin 的路径、8 GiB 内存、`--board liuqin` 和 Cape DTB；
+- `scripts/finalize-pong-adt.py` 和 `package.yml` 改用 liuqin 的路径、12 GiB 内存、`--board liuqin` 和 CapeP DTB；
 - `board.toml` 的 `[userdata]` 换成**你这台平板** GPT 里 userdata 分区的起止 LBA（现在还是 pong 的值，安装脚本会比对 GPT，不一致就停下）；
 - 仓库 secret `UNIXNU_UNIQUE_CHIP_ID`（8 位十六进制，只用于生成软件身份）。
 

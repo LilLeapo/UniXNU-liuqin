@@ -3,7 +3,7 @@
   "physical_model": "Xiaomi Pad 6 Pro",
   "memory": "configs/liuqin-memory-sm8475.json",
   "display": {
-    "panel": "CSOT m81_42_02_0b NT36532 TDDI, dual DSI, DSC, video mode (stock Panel_M81_42_02_0b_dualdsi_dsc_lcd_video.xml)",
+    "panel": "Tianma m81_36_02_0a NT36532 TDDI, dual DSI, DSC, video mode",
     "width": 1800,
     "height": 2880,
     "stride": 7200,
@@ -35,12 +35,13 @@
     "max_y": 2880,
     "comment": "QUP0 SE4 CS0, 9.6 MHz, IRQ gpio21, no reset line; read by drivers/LiuqinTouch/liuqin_nvt.c, which checks every value"
   },
+  "stock_dtb": {"soc_id": "0x213", "dtb_idx": 2},
   "boot": {
-    "comment": "One fastboot boot, RAM only: the stock ABL starts the kernel slot (gzip BootShim + UEFI FD, then the stock Cape SoC DTB it selects by msm-id) and hands the ramdisk (vendor ramdisk of vendor_boot, 21.7 MiB, then the PONGFAT1 payload) to the firmware through /chosen linux,initrd-*; PongBootMemoryDxe scans that range, at most 128 MiB.",
+    "comment": "One fastboot boot, RAM only: the stock ABL starts the kernel slot (gzip BootShim + UEFI FD, then the stock CapeP base DTB selected by SoC ID and ABL index) and hands the ramdisk (vendor ramdisk of vendor_boot, 21.7 MiB, then the PONGFAT1 payload) to the firmware through /chosen linux,initrd-*; PongBootMemoryDxe scans that range, at most 128 MiB.",
     "label": "Xiaomi Pad 6 Pro / liuqin / SM8475",
     "image": "liuqin-xnu-initial.img",
     "kernel_slot": "firmware",
-    "dram_size": "0x200000000",
+    "dram_size": "0x300000000",
     "window_size": "0x100000000"
   }
 }

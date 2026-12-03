@@ -6,8 +6,8 @@ name: package
 #     that need non-public firmware (pong repoints to its CI defconfig instead);
 #   * the bootable image is boot/liuqin-xnu-initial.img for ONE RAM-only
 #     `fastboot boot` from the stock ABL: kernel slot = gzip(BootShim + FD) of
-#     release's boot.img followed by the stock Cape SoC DTB (from the encrypted
-#     release stock-V14.0.9.0.TMYCNXM of uefi-liuqin), ramdisk = PONGFAT1 payload;
+#     release's boot.img followed by the stock CapeP base DTB (from the encrypted
+#     stock release for this tablet), ramdisk = PONGFAT1 payload;
 #   * the repository is public, so every artifact that carries Apple or vendor bytes
 #     is uploaded only as AES-256 7z with the secret LIUQIN_ARTIFACT_PASSWORD, and
 #     kept for a short time.
@@ -100,13 +100,13 @@ env:
   PRELINK: ${{ inputs.prelink }}
   BOARD: liuqin
   CONFIG: liuqin_ipados18
-  # The encrypted stock inputs (Cape DTB, uefi.elf, touch/, fw/) of the tablet this fork
+  # The encrypted stock inputs (CapeP DTB, uefi.elf, touch/, fw/) of the tablet this fork
   # targets. A fork cannot read upstream's release (its password is upstream's secret), so
   # the defaults point at this repository: build the release from your own tablet with
-  # tools/pull-liuqin-stock-adb.py, upload it here, and name it in the repository variable
+  # tools/fetch-liuqin-stock.py --adb-stock, upload it here, and name it in the repository variable
   # LIUQIN_STOCK_RELEASE. LIUQIN_STOCK_REPO overrides the repository that holds it.
   STOCK_REPO: ${{ vars.LIUQIN_STOCK_REPO || github.repository }}
-  STOCK_RELEASE: ${{ vars.LIUQIN_STOCK_RELEASE || 'stock-V14.0.9.0.TMYCNXM' }}
+  STOCK_RELEASE: ${{ vars.LIUQIN_STOCK_RELEASE || 'stock-OS2.0.6.0.VMYCNXM' }}
   # Pinned: `release`, its steps and this repository's scripts/package.sh are one
   # interface. Move both together.
   UNIXNU_REF: c96b29975645b711dc06bc435c3ad27321ce817c
@@ -700,7 +700,7 @@ jobs:
           # at every boot, and build-xnu-ipados18.sh embeds the images found in
           # LIUQIN_TOUCH_FW_DIR into the kernel (which leaves CI only encrypted). The
           # images come from the stock vendor partition and travel in the same AES-256
-          # stock release as the Cape DTB, under touch/, checked against its manifest.
+          # stock release as the CapeP DTB, under touch/, checked against its manifest.
           # A stock release without them still builds; the driver then reports that
           # the kernel carries no firmware.
           gh release download "${STOCK_RELEASE}" -R "${STOCK_REPO}" -p '*.7z' -D "${RUNNER_TEMP}/touch-dl"
@@ -1046,7 +1046,7 @@ jobs:
           python3 device/scripts/check-liuqin-kernel-probe.py \
             "UniXNU/out/${BOARD}/${OS_PROFILE}/${CONFIG}/kernel/kernel.macho" \
             --board device/board.toml
-      - name: stock Cape SoC DTB
+      - name: stock CapeP base DTB
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT_PASSWORD: ${{ secrets.LIUQIN_ARTIFACT_PASSWORD }}
@@ -1059,10 +1059,17 @@ jobs:
           gh release download "${STOCK_RELEASE}" -R "${STOCK_REPO}" -p '*.7z' -D "${RUNNER_TEMP}/stock-dl"
           7zz x -y "-p${ARTIFACT_PASSWORD}" "-o${RUNNER_TEMP}/stock" "${RUNNER_TEMP}"/stock-dl/*.7z > /dev/null
           python3 - "${RUNNER_TEMP}/stock" <<'EOF'
-          import hashlib, json, sys
+          import hashlib, json, runpy, sys
           from pathlib import Path
           d = Path(sys.argv[1])
           m = json.loads((d / "stock-manifest.json").read_text())
+          expected = json.loads(Path('device/configs/liuqin-board.json').read_text())['stock_dtb']
+          if any(m.get(k) != v for k, v in expected.items()):
+              raise SystemExit('stock DTB identity does not match the board configuration')
+          select = runpy.run_path('device/tools/fetch-liuqin-stock.py')['cape_dtb']
+          dtb, _ = select((d / 'vendor_boot.img').read_bytes(), int(expected['soc_id'], 0), expected['dtb_idx'])
+          if dtb != (d / 'liuqin-cape.dtb').read_bytes():
+              raise SystemExit('packaged DTB is not the selected vendor_boot entry')
           for name, want in m["files"].items():
               got = hashlib.sha256((d / name).read_bytes()).hexdigest()
               assert got == want["sha256"], f"{name}: {got} != {want['sha256']}"
@@ -1209,7 +1216,7 @@ jobs:
               print('%-38s %12d bytes  sha256 %s' % (name, len(data), hashlib.sha256(data).hexdigest()[:16]))
           report = json.loads(found['boot/pong-boot.json'].read_text())
           # The RAM-only image: Android boot v4, the firmware in the kernel slot
-          # (gzip BootShim + FD, then the stock Cape SoC DTB), the payload in a
+          # (gzip BootShim + FD, then the stock CapeP base DTB), the payload in a
           # PONGFAT1 envelope, an empty signature area.
           image = found['boot/' + image_name].read_bytes()
           header = image[:4096]
@@ -1226,7 +1233,7 @@ jobs:
           dtb = unpacker.unused_data
           cape = Path(os.environ['RUNNER_TEMP'], 'stock', 'liuqin-cape.dtb').read_bytes()
           if dtb != cape:
-              raise SystemExit('the DTB after the firmware is not the stock Cape SoC DTB')
+              raise SystemExit('the DTB after the firmware is not the stock CapeP base DTB')
           ramdisk_at = 4096 + -(-kernel_bytes // 4096) * 4096
           if image[ramdisk_at:ramdisk_at + 8] != b'PONGFAT1':
               raise SystemExit('the ramdisk does not begin with the PONGFAT1 envelope')
@@ -1243,10 +1250,13 @@ jobs:
           if spec[4096:4104] == b'PONGFAT1':
               raise SystemExit('boot.img should be the spec image, not the bootable one')
           parameters = report['parameters']
-          if parameters['dram_size'] != '0x200000000' or parameters['window_size'] != '0x100000000' or parameters['cpus'] != 8:
-              raise SystemExit('the ADT parameters are not the liuqin ones: %r' % (parameters,))
+          board_cfg = json.loads(Path('device/configs/liuqin-board.json').read_text())
+          expected_dram = board_cfg['boot']['dram_size']
+          expected_window = board_cfg['boot']['window_size']
+          if parameters['dram_size'] != expected_dram or parameters['window_size'] != expected_window or parameters['cpus'] != 8:
+              raise SystemExit('the ADT parameters are not the liuqin ones: %r (expected dram=%s window=%s cpus=8)' % (parameters, expected_dram, expected_window))
           package = json.loads(found['package.manifest.json'].read_text())
-          print('firmware', len(firmware), 'bytes; Cape DTB', len(dtb), 'bytes; initrd', ramdisk_bytes, 'bytes')
+          print('firmware', len(firmware), 'bytes; CapeP DTB', len(dtb), 'bytes; initrd', ramdisk_bytes, 'bytes')
           print('kernel command line', package['kernel_command_line_bytes'], 'bytes')
           print('ADT', report['adt_bytes'], 'bytes, args', report['boot_args'][:64], '...')
           if report.get('hardware_tested') is not True:

@@ -1,5 +1,6 @@
 name: publish package
 
+# Touched so GitHub Actions registers this manual workflow in the liuqin fork.
 # Turns the artifacts of a package run into release assets.
 #
 # Two problems this solves, both about getting 19 GB to a person on a slow link:

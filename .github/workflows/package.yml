@@ -1,5 +1,6 @@
 name: package
 
+# Touched so GitHub Actions registers this manual workflow in the liuqin fork.
 # liuqin (Xiaomi Pad 6 Pro). The pipeline is pong's, with these differences:
 #   * the firmware tree is Document97/uefi-liuqin (liuqinPkg), and the configuration
 #     stays configs/liuqin_ipados18_defconfig, which already leaves out the stages

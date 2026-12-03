@@ -3,6 +3,9 @@
  * come from UniXNU-sheng; board clocks, SID, TFA9873 and MI2S route are Pong.
  * No tone, calibration, OTP/MTP programming, or unimplemented input endpoint.
  */
+#ifdef LIUQIN_M81
+#error "TFA9873 must not be built for liuqin: different GPIOs, bus and codec"
+#endif
 #include <IOKit/IOLib.h>
 #include <IOKit/IOBufferMemoryDescriptor.h>
 #include <IOKit/IODeviceMemory.h>

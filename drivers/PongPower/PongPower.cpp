@@ -8,6 +8,7 @@ extern kmod_info_t g_kernel_kmod_info;
 #include "../PongBootCapture/PongBootCapture.h"
 #include "../PongUsb/PongUsbDevice.h"
 extern "C" {
+#ifndef LIUQIN_M81
 void PongAudioServiceStaticInit(void);
 bool pong_audio_service_classes_ready(void) {
  static uint32_t state;
@@ -22,8 +23,9 @@ bool pong_audio_service_classes_ready(void) {
  // another optional caller. Actual endpoint publication stays independent.
  return __atomic_load_n(&state,__ATOMIC_ACQUIRE)==2;
 }
-void sheng_adsp_probe(void);
 void sheng_audio_probe(void);
+#endif
+void sheng_adsp_probe(void);
 void sheng_battery_start(void);
 void PongBatteryStaticInit(void);
 volatile int32_t native_battery_stats[16];
@@ -43,7 +45,9 @@ void pong_power_start_optional(void) {
  // no way to observe the reason. Start it first so the transport exists before
  // anything that can abort this thread runs.
  PongUsb::start();
+#ifndef LIUQIN_M81
  (void)pong_audio_service_classes_ready();
+#endif
  unsigned enabled=0;PE_parse_boot_argn("pong_adsp",&enabled,sizeof(enabled));
  if(enabled!=2)return;
  static uint32_t started;
@@ -53,6 +57,8 @@ void pong_power_start_optional(void) {
  // only after firmware and PAS prerequisites complete on its worker.
  void *h=OSMetaClass::preModLoad(g_kernel_kmod_info.name);
  if(h){PongBatteryStaticInit();if(!OSMetaClass::postModLoad(h))sheng_battery_start();}
+#ifndef LIUQIN_M81
  sheng_audio_probe();
+#endif
 }
 }

@@ -4,6 +4,8 @@ Pong 的电源、ADSP 与音频：PAS1 加载签名 ADSP 固件，GENI I2C 驱�
 
 liuqin 的两份构建配方均不编译 TFA9873 驱动及音频服务。`0xa94000` 在平板上接键盘，不能用 Pong 的 GPIO1/89 复位序列。ADSP、电池和 USB 不依赖音频注册。
 
+liuqin 的 M81 电池表单独编译。每 10 秒请求 XM 86 刷新电量；仅对已配置且确认为 SDP 的主机口请求 500 mA，不改 PD 协议。温度、电荷单位及充电行为仍待 XNU 真机比对。
+
 ## 适配硬件（以下为 Pong 原板）
 
 - SM8475 APSS：SMEM `80900000/200000`、TCSR mutex3 `1f43000`、IPCC `ed18000` / INTID261、AOSS `c300000`；APSS DRV2 用 active TCS4（GPU 独占 TCS3）

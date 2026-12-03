@@ -49,6 +49,9 @@ typedef struct {
      * tries count for; the value due to be sent, the one in flight, tries for this port type, sets the firmware took, the last result
      * (the firmware's, or -60 timed out) */
     uint32_t sdp_limit_ua;
+#ifdef LIUQIN_M81
+    uint8_t xm_due, xm_in_flight; /* independent of the 32-bit field validity mask */
+#endif
     int32_t limit_port;
     uint32_t limit_due, limit_in_flight, limit_tries, limit_sets;
     int32_t limit_result;

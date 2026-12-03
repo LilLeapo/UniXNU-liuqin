@@ -47,6 +47,6 @@ def main():
   objects.append(obj)
  archive=out/'libPongPower.a';archive.unlink(missing_ok=True)
  subprocess.run(['xcrun','libtool','-static','-o',str(archive),*map(str,objects)],env=env,check=True)
- (out/'build-report.json').write_text(json.dumps(dict(board='SM8475 liuqin (Pong power stack)',guest='22H374',adsp_pas=1,adsp_carveout=[0x9fd00000,0x3100000],ipcc=0xed18000,smem=0x80900000,battery='Nothing standard PMIC GLINK, single pack, read only',audio='CS35L41 not implemented; no codec or audio service linked',firmware='Local REC image staged to /pong/firmware/adsp.mbn',runtime_observed=False),indent=2)+'\n')
+ (out/'build-report.json').write_text(json.dumps(dict(board='SM8475 liuqin (Pong power stack)',guest='22H374',adsp_pas=1,adsp_carveout=[0x9fd00000,0x3100000],ipcc=0xed18000,smem=0x80900000,battery='M81 PMIC GLINK; XM86 gauge refresh; configured SDP 500 mA',audio='CS35L41 not implemented; no codec or audio service linked',firmware='Local REC image staged to /pong/firmware/adsp.mbn',runtime_observed=False),indent=2)+'\n')
  print(archive)
 if __name__=='__main__':main()

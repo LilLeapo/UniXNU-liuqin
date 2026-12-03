@@ -1,39 +1,45 @@
-/* Pong adaptation: NothingOSS qti_battery_charger.c standard property IDs; no Xiaomi extensions or charger writes. */
+/* Qualcomm PMIC GLINK battery protocol for Pong and the liuqin M81 variant. */
 /* SPDX-License-Identifier: BSD-2-Clause-Patent */
 #include "ShengBattmgr.h"
+
+#ifdef LIUQIN_M81
+#define BAT_ID(n) ((n) >= 12 ? (n) + 1 : (n))
+#else
+#define BAT_ID(n) (n)
+#endif
 
 /* NothingOSS qti_battery_charger.c: TEMP=12 (deci-C), CHG_COUNTER=14,
  * CYCLE_COUNT=15, FULL_DESIGN=16, FULL=17, TTF=19, TTE=20.
  * USB_ADAP_TYPE=7 is POWER_SUPPLY_USB_TYPE; USB_TYPE=6 is not that enum.
- * No Xiaomi BOARD_GET properties are requested on this single-pack board. */
+ * M81 inserts one battery property before TEMP; USB property IDs are unchanged. */
 static const struct {uint8_t opcode, property, slow;} kFields[BmFields] = {
-    [BmStatus] = {SHENG_BATTMGR_OP_BATTERY_GET, 0, 0},
-    [BmPresent] = {SHENG_BATTMGR_OP_BATTERY_GET, 2, 0},
-    [BmCapacity] = {SHENG_BATTMGR_OP_BATTERY_GET, 4, 0},
-    [BmVoltage] = {SHENG_BATTMGR_OP_BATTERY_GET, 7, 0},
-    [BmCurrent] = {SHENG_BATTMGR_OP_BATTERY_GET, 9, 0},
-    [BmTemperature] = {SHENG_BATTMGR_OP_BATTERY_GET, 12, 0},
-    [BmCharge] = {SHENG_BATTMGR_OP_BATTERY_GET, 14, 0},
+    [BmStatus] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(0), 0},
+    [BmPresent] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(2), 0},
+    [BmCapacity] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(4), 0},
+    [BmVoltage] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(7), 0},
+    [BmCurrent] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(9), 0},
+    [BmTemperature] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(12), 0},
+    [BmCharge] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(14), 0},
     [BmUsbOnline] = {SHENG_BATTMGR_OP_USB_GET, 0, 0},
     [BmUsbType] = {SHENG_BATTMGR_OP_USB_GET, 6, 0},
     [BmUsbVoltage] = {SHENG_BATTMGR_OP_USB_GET, 1, 0},
     [BmUsbCurrent] = {SHENG_BATTMGR_OP_USB_GET, 3, 0},
-    [BmTimeToEmpty] = {SHENG_BATTMGR_OP_BATTERY_GET, 20, 0},
-    [BmTimeToFull] = {SHENG_BATTMGR_OP_BATTERY_GET, 19, 0},
+    [BmTimeToEmpty] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(20), 0},
+    [BmTimeToFull] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(19), 0},
     /* the fuel gauges: remaining and full charge of each (mAh) */
     [BmGauge1Remaining] = {SHENG_BATTMGR_OP_BOARD_GET, 0x8a, 0},
     [BmGauge1Full] = {SHENG_BATTMGR_OP_BOARD_GET, 0x8b, 0},
     [BmGauge2Remaining] = {SHENG_BATTMGR_OP_BOARD_GET, 0xa6, 0},
     [BmGauge2Full] = {SHENG_BATTMGR_OP_BOARD_GET, 0xa7, 0},
-    [BmFull] = {SHENG_BATTMGR_OP_BATTERY_GET, 17, 1},
-    [BmDesign] = {SHENG_BATTMGR_OP_BATTERY_GET, 16, 1},
-    [BmCycles] = {SHENG_BATTMGR_OP_BATTERY_GET, 15, 1},
+    [BmFull] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(17), 1},
+    [BmDesign] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(16), 1},
+    [BmCycles] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(15), 1},
     [BmUsbAdapter] = {SHENG_BATTMGR_OP_USB_GET, 7, 0},
     [BmUsbLimit] = {SHENG_BATTMGR_OP_USB_GET, 5, 0},
     [BmUsbMax] = {SHENG_BATTMGR_OP_USB_GET, 4, 0},
-    [BmChargeType] = {SHENG_BATTMGR_OP_BATTERY_GET, 3, 0},
-    [BmThermalLevel] = {SHENG_BATTMGR_OP_BATTERY_GET, 10, 0},
-    [BmChargeCurrent] = {SHENG_BATTMGR_OP_BATTERY_GET, 12, 0},
+    [BmChargeType] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(3), 0},
+    [BmThermalLevel] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(10), 0},
+    [BmChargeCurrent] = {SHENG_BATTMGR_OP_BATTERY_GET, BAT_ID(12), 0},
     [BmRealType] = {SHENG_BATTMGR_OP_BOARD_GET, 0x07, 0},
     [BmPowerMax] = {SHENG_BATTMGR_OP_BOARD_GET, 0x33, 0},
     [BmPdVerified] = {SHENG_BATTMGR_OP_BOARD_GET, 0x18, 0},
@@ -57,7 +63,7 @@ void sheng_battmgr_init(ShengBattmgr *b)
     for (unsigned i = 0; i < sizeof *b; ++i) ((uint8_t *)b)[i] = 0;
     b->cursor = NO_CYCLE;
     b->last_timeout = -1;
-    b->sdp_limit_ua = 0;  /* a configured USB 3 port's 900 mA; the firmware's current limiting backs off if the port sags */
+    b->sdp_limit_ua = 0;  /* No host configuration yet. */
     b->limit_port = -1;
 }
 
@@ -76,9 +82,12 @@ uint32_t sheng_battmgr_enable_request(uint8_t out[SHENG_BATTMGR_ENABLE_BYTES])
 
 static void skip_to_wanted(ShengBattmgr *b)
 {
-    // Nothing's single battery does not implement Xiaomi BOARD_GET fields.
+    // Skip unqualified vendor fields; XM 86 is scheduled independently.
     while(b->cursor<BmFields &&
        (kFields[b->cursor].opcode==SHENG_BATTMGR_OP_BOARD_GET ||
+#ifdef LIUQIN_M81
+        b->cursor==BmTimeToEmpty || b->cursor==BmTimeToFull ||
+#endif
         b->cursor==BmChargeCurrent ||
         (kFields[b->cursor].slow&&!b->slow_due)))b->cursor++;
 }
@@ -92,7 +101,7 @@ static void advance(ShengBattmgr *b)
 
 void sheng_battmgr_refresh(ShengBattmgr *b, int slow)
 {
-    if (b->cursor != NO_CYCLE) {b->refresh_wanted = 1 + (slow != 0); return;}
+    if (b->cursor != NO_CYCLE) {if (slow || !b->refresh_wanted) b->refresh_wanted = 1 + (slow != 0); return;}
     b->slow_due = slow || !(b->valid & (1u << BmFull));
     b->cursor = 0;
     b->fresh = 0;
@@ -103,6 +112,16 @@ void sheng_battmgr_refresh(ShengBattmgr *b, int slow)
 uint32_t sheng_battmgr_next(ShengBattmgr *b, uint8_t out[SHENG_BATTMGR_REQUEST_BYTES])
 {
     if (b->in_flight || b->limit_in_flight) return 0;
+#ifdef LIUQIN_M81
+    if (b->xm_in_flight) return 0;
+    if (b->xm_due) {
+        b->xm_due = 0; b->xm_in_flight = 1;
+        header(out, SHENG_BATTMGR_OP_BOARD_GET);
+        put32(out + 12, 0); put32(out + 16, 86); put32(out + 20, 0);
+        return SHENG_BATTMGR_REQUEST_BYTES;
+    }
+    if (b->limit_due > b->sdp_limit_ua) b->limit_due = 0;
+#endif
     if (b->limit_due) {
         header(out, SHENG_BATTMGR_OP_USB_SET);
         put32(out + 12, 0);
@@ -122,22 +141,21 @@ uint32_t sheng_battmgr_next(ShengBattmgr *b, uint8_t out[SHENG_BATTMGR_REQUEST_B
     return SHENG_BATTMGR_REQUEST_BYTES;
 }
 
-/* The input current limit a port type gets from the host side: a standard port (SDP 1) the configured value, a charging downstream port
- * (CDP 3) its 1.5 A; others (dedicated chargers, Type-C current, PD contracts) are the firmware's own. */
-static uint32_t wanted_limit(const ShengBattmgr *b, int port)
-{
-    (void)b;(void)port;return 0; /* Charging limits remain firmware-owned. */
-}
-
-/* After a cycle: a set is due when the port wants a higher limit than the firmware reports, at most three tries per port type. */
+/* Do not infer an SDP from generic USB_TYPE or retained values. Only request
+ * the USB 2.0 configuration's budget after a fresh, online SDP observation. */
 static void check_limit(ShengBattmgr *b)
 {
-    const int port = (b->valid >> BmUsbAdapter) & 1 ? b->value[BmUsbAdapter] : (b->valid >> BmUsbType) & 1 ? b->value[BmUsbType] : 0;
-    if (port != b->limit_port) {b->limit_port = port; b->limit_tries = 0;}
-    const uint32_t want = wanted_limit(b, port);
-    if (!want || b->limit_tries >= 3) return;
-    if ((b->valid >> BmUsbLimit) & 1 && b->value[BmUsbLimit] >= (int32_t)want - 100000) return;  /* 100 mA under it: input limiting */
-    b->limit_due = want;
+#ifdef LIUQIN_M81
+    const uint32_t needed = (1u << BmUsbOnline) | (1u << BmUsbAdapter) | (1u << BmUsbLimit);
+    b->limit_due = 0;
+    if ((b->fresh & needed) != needed) return;
+    const int port = b->value[BmUsbOnline] == 1 ? b->value[BmUsbAdapter] : -1;
+    if (port != b->limit_port) { b->limit_port = port; b->limit_tries = 0; }
+    if (port == 1 && b->sdp_limit_ua == 500000 && b->value[BmUsbLimit] >= 0 &&
+        b->value[BmUsbLimit] != 500000 && b->limit_tries < 3) b->limit_due = 500000;
+#else
+    (void)b; /* Pong keeps limits firmware-owned. */
+#endif
 }
 
 /* Ends the cycle when the cursor ran past the last field; starts the remembered one. Returns 1 when a cycle ended. */
@@ -158,6 +176,9 @@ static int finish(ShengBattmgr *b)
 
 void sheng_battmgr_timeout(ShengBattmgr *b)
 {
+#ifdef LIUQIN_M81
+    if (b->xm_in_flight) { b->xm_in_flight = 0; b->timeouts++; return; }
+#endif
     if (b->limit_in_flight) {b->limit_in_flight = 0; b->limit_result = -60; b->timeouts++; return;}
     if (b->cursor == NO_CYCLE || !b->in_flight) return;
     b->timeouts++;
@@ -174,7 +195,11 @@ int sheng_battmgr_receive(ShengBattmgr *b, const uint8_t *data, uint32_t length)
     if (opcode == SHENG_BATTMGR_OP_NOTIFICATION) {
         if(type != SHENG_BATTMGR_TYPE_NOTIFY || length < 16) {b->ignored++; return BmIgnored;}
         b->notifications++;
+#ifdef LIUQIN_M81
+        sheng_battmgr_refresh(b, le32(data + 12) == 0x80);
+#else
         sheng_battmgr_refresh(b, 0);
+#endif
         return BmNotified;
     }
     if (opcode == SHENG_BATTMGR_OP_REQUEST_NOTIFICATION &&
@@ -182,8 +207,15 @@ int sheng_battmgr_receive(ShengBattmgr *b, const uint8_t *data, uint32_t length)
         b->enabled = 1; return BmEnabled;
     }
     if (type != SHENG_BATTMGR_TYPE_REQUEST) {b->ignored++; return BmIgnored;}
+#ifdef LIUQIN_M81
+    if (opcode == SHENG_BATTMGR_OP_BOARD_GET && b->xm_in_flight && length == 24 && le32(data + 12) == 86) {
+        b->xm_in_flight = 0; b->responses++;
+        if (le32(data + 20)) b->errors++;
+        return BmAnswer; /* side effect refreshes the gauge; not a temperature sample */
+    }
+#endif
     if (opcode == SHENG_BATTMGR_OP_USB_SET) {
-        if (!b->limit_in_flight || length < 24) {b->ignored++; return BmIgnored;}
+        if (!b->limit_in_flight || length != 24 || le32(data + 12) != 5) {b->ignored++; return BmIgnored;}
         b->limit_result = (int32_t)le32(data + 20);
         if (!b->limit_result) b->limit_sets++;
         b->limit_in_flight = 0;
@@ -199,10 +231,15 @@ int sheng_battmgr_receive(ShengBattmgr *b, const uint8_t *data, uint32_t length)
         b->valid &= ~(1u << b->cursor);
     } else {
         const int32_t signed_value=(int32_t)value;
-        if(b->cursor==BmTemperature && (signed_value < -400 || signed_value > 900)) {
+#ifdef LIUQIN_M81
+        const int temp_scale = 1;   /* M81 hundredths of a degree */
+#else
+        const int temp_scale = 10;  /* Pong tenths of a degree */
+#endif
+        if(b->cursor==BmTemperature && (signed_value < -4000/temp_scale || signed_value > 9000/temp_scale)) {
             b->errors++;b->valid &= ~(1u << b->cursor);
         } else {
-            b->value[b->cursor]=b->cursor==BmTemperature?signed_value*10:signed_value;
+            b->value[b->cursor]=b->cursor==BmTemperature?signed_value*temp_scale:signed_value;
             b->valid |= 1u << b->cursor;
             b->fresh |= 1u << b->cursor;
         }
@@ -217,6 +254,9 @@ static uint32_t family(int type)
 {
     switch (type) {
     case 1: return 0xe0004000u;
+#ifdef LIUQIN_M81
+    case 0x80: case 0x81: case 0x82: case 0x84: /* 0x83 is USB_FLOAT, not HVDCP */
+#endif
     case 2: return 0xe0004004u;
     case 3: return 0xe0004005u;
     case 5: return 0xe0004009u;
@@ -259,7 +299,11 @@ void sheng_battmgr_snapshot(const ShengBattmgr *b, ShengBatterySnapshot *s)
     /* -40 to 90 C; the firmware answers a fixed out-of-range value when it has no reading */
     s->temperature_valid = HAS(BmTemperature) && V(BmTemperature) >= -4000 && V(BmTemperature) <= 9000;
     s->temperature = s->temperature_valid ? V(BmTemperature) : 0;
+#ifdef LIUQIN_M81
+    s->raw_mah = HAS(BmCharge) ? V(BmCharge) : 0;
+#else
     s->raw_mah = HAS(BmCharge) ? V(BmCharge) / 1000 : 0;
+#endif
     s->full_mah = HAS(BmFull) ? V(BmFull) / 1000 : 0;
     s->design_mah = HAS(BmDesign) ? V(BmDesign) / 1000 : 0;
     s->cycles = HAS(BmCycles) ? V(BmCycles) : 0;

@@ -78,6 +78,11 @@ static void usbFatal(int32_t stage) {
  usbStat(0,UsbStageFatal);usbStat(15,stage);failed=true;
  IOLog("PongUSB: transport retired at stage %d; counters stay readable\n",int(stage));
 }
+#ifdef LIUQIN_M81
+static unsigned sdpBudget;
+static bool armBudgetAfterStatus;
+extern "C" unsigned liuqin_usb_budget_ua(void) { return __atomic_load_n(&sdpBudget,__ATOMIC_ACQUIRE); }
+#endif
 static char commandLine[64];static unsigned commandLength;static bool commandDiscard;
 static uint32_t logCursor,txEnd;
 static IOService *service;
@@ -100,6 +105,9 @@ static constexpr unsigned MuxTxTrb=0x3040,MuxRxTrb=0x3060,MuxTxData=0x6000,MuxRx
 static unsigned configuration(unsigned char *out,bool other=false) {
  unsigned length=muxEnabled?sizeof(composite):sizeof(config);
  memcpy(out,muxEnabled?composite:config,length);if(other)out[1]=7;
+#ifdef LIUQIN_M81
+ out[8]=250; // USB 2.0 bMaxPower in 2 mA units
+#endif
  // Walk real endpoint descriptors rather than relying on layout offsets.
  for(unsigned n=9;n+2<=length && out[n]>=2;n+=out[n])
   if(out[n+1]==5 && out[n]>=7 && (out[n+3]&3)==2) {
@@ -108,6 +116,9 @@ static unsigned configuration(unsigned char *out,bool other=false) {
  return length;
 }
 static void disconnect() {
+#ifdef LIUQIN_M81
+ __atomic_store_n(&sdpBudget,0u,__ATOMIC_RELEASE);
+#endif
  configured=dtr=txActive=rxActive=muxRxActive=muxTxActive=muxZlp=false;
  logReady=false;commandLength=0;commandDiscard=false;
  if(muxEnabled)pong_usb_mux_session(false);
@@ -193,6 +204,9 @@ static unsigned stringDescriptor(unsigned index,unsigned char *out) {
  out[0]=uint8_t(2+2*length);out[1]=3;for(unsigned i=0;i<length;i++){out[2+2*i]=uint8_t(value[i]);out[3+2*i]=0;}return out[0];
 }
 static void setup() {
+#ifdef LIUQIN_M81
+ armBudgetAfterStatus=false;
+#endif
  auto in=bytes(EpData);unsigned type=in[0],request=in[1],value=unsigned(in[2])|(unsigned(in[3])<<8);
  unsigned index=unsigned(in[4])|(unsigned(in[5])<<8);
  controlBytes=unsigned(in[6])|(unsigned(in[7])<<8);statusDep=(type&0x80)?0:1;unsigned length=0;
@@ -240,6 +254,9 @@ static void setup() {
     core.w(DWC3_DALEPENA,core.r(DWC3_DALEPENA)|0xc0);pong_usb_mux_session(true);
    }
   } else disconnect();
+#ifdef LIUQIN_M81
+  armBudgetAfterStatus=configured;
+#endif
   statusStage(1);return;
  } else if(type==0x80 && request==8){out[0]=configured;length=1;}
  else if(muxEnabled&&type==0xc0&&request==0x45&&!value&&!index&&controlBytes) {
@@ -307,7 +324,12 @@ static void epEvent(uint32_t event) {
  if(kind!=DWC3_DEPEVT_XFERCOMPLETE)return;
  if(stage==0){setup();return;}
  if(stage==1){stage=2;return;}
- if(stage==3){if(configured)publish();armSetup();}
+ if(stage==3){
+#ifdef LIUQIN_M81
+  if(armBudgetAfterStatus && configured && !(status&1))__atomic_store_n(&sdpBudget,500000u,__ATOMIC_RELEASE);
+  armBudgetAfterStatus=false;
+#endif
+  if(configured)publish();armSetup();}
 }
 static void events() {
  unsigned count=core.r(DWC3_GEVNTCOUNT(0))&0xfffc;
@@ -540,6 +562,9 @@ static void worker(void *,wait_result_t) {
    if(cableConnected){events();console();mux();}
    IOSleep(configured?2:10);
   }
+#ifdef LIUQIN_M81
+  __atomic_store_n(&sdpBudget,0u,__ATOMIC_RELEASE);
+#endif
   core.w(DWC3_DCTL,core.r(DWC3_DCTL)&~DWC3_DCTL_RUN_STOP);
   // Retain DMA/lease if retirement is unknown. Never reuse active pages.
   if(!failed)usbFatal(-2);

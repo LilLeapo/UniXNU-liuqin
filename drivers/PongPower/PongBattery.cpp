@@ -26,6 +26,9 @@ extern "C" {
 #include "ShengBattmgr.h"
 }
 
+#ifdef LIUQIN_M81
+extern "C" unsigned liuqin_usb_budget_ua(void);
+#endif
 extern "C" ShengAdspChannel *sheng_adsp_channel(const char *, uint32_t, uint32_t, int, const ShengAdspClient *, void *) __attribute__((weak_import));
 extern "C" int sheng_adsp_send(ShengAdspChannel *, const void *, uint32_t) __attribute__((weak_import));
 // [0] stage (1 class up, 2 channel registered, 3 channel up, 4 published; negative: the step that failed), [1] percent, [2] mV,
@@ -90,6 +93,9 @@ class PongBattery : public IOPMPowerSource {
     }
 
     void pump() {
+#ifdef LIUQIN_M81
+        bm.sdp_limit_ua = liuqin_usb_budget_ua();
+#endif
         uint8_t out[SHENG_BATTMGR_REQUEST_BYTES];
         const uint32_t n = sheng_battmgr_next(&bm, out);
         if (!n) return;
@@ -242,6 +248,10 @@ class PongBattery : public IOPMPowerSource {
                 uint8_t enable[SHENG_BATTMGR_ENABLE_BYTES];
                 sheng_adsp_send(self->channel, enable, sheng_battmgr_enable_request(enable));
                 sheng_battmgr_refresh(&self->bm, 1);
+#ifdef LIUQIN_M81
+                self->refreshes = 0;
+                self->bm.xm_due = 1;
+#endif
                 self->pump();
                 self->refresh->setTimeoutMS(kRefreshMs);
             }
@@ -288,7 +298,11 @@ class PongBattery : public IOPMPowerSource {
     static void refreshAction(OSObject *owner, IOTimerEventSource *sender) {
         PongBattery *self = OSDynamicCast(PongBattery, owner);
         if (!self || !self->wasUp) return;
-        sheng_battmgr_refresh(&self->bm, ++self->refreshes % kSlowEvery == 0);
+        ++self->refreshes;
+#ifdef LIUQIN_M81
+        if (self->refreshes % (10000 / kRefreshMs) == 0) self->bm.xm_due = 1;
+#endif
+        sheng_battmgr_refresh(&self->bm, self->refreshes % kSlowEvery == 0);
         self->handle(BmAnswer);
         sender->setTimeoutMS(kRefreshMs);
     }

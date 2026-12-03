@@ -2,6 +2,8 @@
 
 SM8475 的 DWC3 / eUSB2 设备模式栈：CDC 日志与命令、Mux 桥接到原生 lockdownd，以及可选的 iPhone 兼容描述符。
 
+liuqin 的 PTN3222 设备模式另写 `0x0a = 0x03`，和其余三个寄存器一样逐项回读；不匹配即停止 PHY 初始化，不切换到主机模式。
+
 ## 适配硬件
 
 - SM8475 DWC3 controller + eUSB2 PHY + 本机 NXP repeater

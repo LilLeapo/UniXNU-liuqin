@@ -107,7 +107,11 @@ static bool prepareBoardPhy() {
     ((!id[0]&&!id[1]&&!id[2])||(id[0]==255&&id[1]==255&&id[2]==255)))
   return phyFail("NXP repeater not responding; reset remains unowned");
  // liuqin DT (sm8475-xiaomi-liuqin.dts) NXP PTN3222 parameters at QUP0 SE5 0x4f.
- const uint8_t params[][2]={{6,0x40},{7,0x00},{8,0x63}};
+ const uint8_t params[][2]={{6,0x40},{7,0x00},{8,0x63},
+#ifdef LIUQIN_M81
+                            {0x0a,0x03},
+#endif
+ };
  for(const auto &param:params) {
   uint8_t got=0;
   if(!repeaterTransfer(false,param[0],param[1])||!repeaterTransfer(true,param[0],0,&got)||got!=param[1])

@@ -100,8 +100,13 @@ env:
   PRELINK: ${{ inputs.prelink }}
   BOARD: liuqin
   CONFIG: liuqin_ipados18
-  STOCK_REPO: Document97/uefi-liuqin
-  STOCK_RELEASE: stock-V14.0.9.0.TMYCNXM
+  # The encrypted stock inputs (Cape DTB, uefi.elf, touch/, fw/) of the tablet this fork
+  # targets. A fork cannot read upstream's release (its password is upstream's secret), so
+  # the defaults point at this repository: build the release from your own tablet with
+  # tools/pull-liuqin-stock-adb.py, upload it here, and name it in the repository variable
+  # LIUQIN_STOCK_RELEASE. LIUQIN_STOCK_REPO overrides the repository that holds it.
+  STOCK_REPO: ${{ vars.LIUQIN_STOCK_REPO || github.repository }}
+  STOCK_RELEASE: ${{ vars.LIUQIN_STOCK_RELEASE || 'stock-V14.0.9.0.TMYCNXM' }}
   # Pinned: `release`, its steps and this repository's scripts/package.sh are one
   # interface. Move both together.
   UNIXNU_REF: c96b29975645b711dc06bc435c3ad27321ce817c
@@ -507,8 +512,8 @@ jobs:
           submodules: recursive
       - uses: actions/checkout@v4
         with:
-          repository: Document97/uefi-liuqin
-          ref: liuqin
+          repository: ${{ vars.LIUQIN_UEFI_REPO || 'Document97/uefi-liuqin' }}
+          ref: ${{ vars.LIUQIN_UEFI_REF || 'liuqin' }}
           # The firmware tree the volume and the boot image are built from.
           path: uefi-liuqin
           submodules: recursive

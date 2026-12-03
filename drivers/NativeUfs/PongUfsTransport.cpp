@@ -48,11 +48,16 @@ struct UfsHost {
 static UfsHost gHost;
 static uint32_t gWifiUfsReady;
 static bool gTransportAttempted;
+// The LUN 0 GPT entry "userdata" this board installs into, in 4 KiB LBAs. It is board data:
+// the end depends on the storage size (128/256/512 GB) and on whether the GPT was changed,
+// so scripts/build-pong-ufs-ipados18-macos.py passes board.toml [userdata] first_lba and
+// last_lba. Building without them would silently keep another tablet's window.
+#if !defined(LIUQIN_USERDATA_FIRST_4K) || !defined(LIUQIN_USERDATA_LAST_4K)
+#error "LIUQIN_USERDATA_FIRST_4K/LAST_4K come from board.toml [userdata] via build-pong-ufs-ipados18-macos.py"
+#endif
 enum : uint64_t {
-  // Liuqin LUN0 GPT entry "userdata" (board.toml [userdata], 0x2A1600..0x1D143FA,
-  // verified against stock gpt_both0.bin and fastboot partition-size:userdata).
-  kPongUserdataFirst4k = 0x2a1600ULL,
-  kPongUserdataLast4k = 0x1d143faULL,
+  kPongUserdataFirst4k = LIUQIN_USERDATA_FIRST_4K,
+  kPongUserdataLast4k = LIUQIN_USERDATA_LAST_4K,
   kRootLogicalBlock = 512,
 };
 struct RootDiskWindow {

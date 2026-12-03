@@ -156,6 +156,32 @@ def userdata_device():
     return '/dev/block/sda13'
 
 
+def userdata_geometry():
+    """board.toml [userdata] first_lba/last_lba (4 KiB LBAs on LUN 0) as two ints.
+
+    The NativeUfs transport refuses a userdata entry whose bounds differ from the
+    ones it was compiled with, so build-pong-ufs-ipados18-macos.py passes these as
+    -DLIUQIN_USERDATA_FIRST_4K/-DLIUQIN_USERDATA_LAST_4K. They depend on the tablet's
+    storage size and on whether its GPT was changed (a dual-boot install shrinks
+    userdata), so they are board data and never a constant in the driver source.
+    PONG_USERDATA_FIRST_4K/PONG_USERDATA_LAST_4K override both for a one-off build.
+    """
+    first, last = _env('PONG_USERDATA_FIRST_4K'), _env('PONG_USERDATA_LAST_4K')
+    if not (first and last):
+        import tomllib
+        board = DEVICE / 'board.toml'
+        if not board.is_file():
+            raise SystemExit(f'{board} is missing: it carries the [userdata] first_lba/last_lba the UFS driver needs')
+        table = tomllib.loads(board.read_text(encoding='utf-8')).get('userdata', {})
+        first, last = table.get('first_lba'), table.get('last_lba')
+        if first is None or last is None:
+            raise SystemExit(f'{board} [userdata] needs first_lba and last_lba')
+    first, last = int(str(first), 0), int(str(last), 0)
+    if not 0 < first <= last:
+        raise SystemExit(f'board.toml [userdata] is not a window: first_lba={first:#x} last_lba={last:#x}')
+    return first, last
+
+
 def userdata_sysfs():
     """The sysfs names for userdata and the disk holding it: sda35 and sda."""
     name = Path(userdata_device()).name

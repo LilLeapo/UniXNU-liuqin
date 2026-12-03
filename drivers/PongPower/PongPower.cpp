@@ -24,6 +24,23 @@ bool pong_audio_service_classes_ready(void) {
  return __atomic_load_n(&state,__ATOMIC_ACQUIRE)==2;
 }
 void sheng_audio_probe(void);
+#else
+// liuqin links no audio service: PongAudio.cpp (TFA9873) and PongAudioService.cpp
+// are pong-only, and drivers/PongUsb/PongUsbMux.h is compiled only inside
+// PongAudioService.cpp. Without it the USB Mux function does not exist here, so
+// publish refuses and PongUsb keeps muxEnabled false and serves the CDC console
+// alone. Every other entry point is reached only with muxEnabled set.
+bool pong_usb_mux_publish(void) {
+ IOLog("PongUSB Mux: not linked in the liuqin build; CDC console only\n");
+ return false;
+}
+void pong_usb_mux_session(bool) {}
+bool pong_usb_mux_receive(const void *,unsigned) { return false; }
+bool pong_usb_mux_can_receive(unsigned) { return false; }
+bool pong_usb_mux_bridge_ready(void) { return false; }
+void pong_usb_mux_attached(bool) {}
+bool pong_usb_mux_serial(char *,unsigned) { return false; }
+unsigned pong_usb_mux_transmit(void *,unsigned) { return 0; }
 #endif
 void sheng_adsp_probe(void);
 void sheng_battery_start(void);

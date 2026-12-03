@@ -919,6 +919,33 @@ jobs:
             fi
           done || true
           sysctl -n hw.ncpu
+      - name: liuqin vendor UEFI modules from the stock release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_PASSWORD: ${{ secrets.LIUQIN_ARTIFACT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # uefi-liuqin builds with BINARIES_DEVICE = pong by default. With those
+          # modules the firmware of run 47038756949 stopped in DXE on this tablet:
+          # pong's PmicDxe -> SPMI.dll read 0xC717008 and took a synchronous
+          # external abort. Import the QcomPkg modules from the tablet's own
+          # uefi.elf (uefi.img of the stock release) instead, the way uefi-liuqin's
+          # liuqin-uefi.yml does with binaries=liuqin. The vendor bytes stay in
+          # this runner's checkout and leave CI only inside the encrypted products.
+          gh release download "${STOCK_RELEASE}" -R "${STOCK_REPO}" -p '*.7z' -D "${RUNNER_TEMP}/uefi-stock-dl"
+          7zz x -y "-p${ARTIFACT_PASSWORD}" "-o${RUNNER_TEMP}/uefi-stock" "${RUNNER_TEMP}"/uefi-stock-dl/*.7z > /dev/null
+          python3 - "${RUNNER_TEMP}/uefi-stock" <<'EOF'
+          import hashlib, json, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          m = json.loads((d / "stock-manifest.json").read_text())
+          want = m["files"]["uefi.img"]["sha256"]
+          got = hashlib.sha256((d / "uefi.img").read_bytes()).hexdigest()
+          assert got == want, f"uefi.img: {got} != {want}"
+          print(f"stock {m['build']} uefi.img {got} verified")
+          EOF
+          python3 uefi-liuqin/scripts/import-liuqin-binaries.py --uefi-elf "${RUNNER_TEMP}/uefi-stock/uefi.img"
+          python3 device/scripts/use-liuqin-uefi-binaries.py --uefi uefi-liuqin
       - name: package
         working-directory: device
         env:

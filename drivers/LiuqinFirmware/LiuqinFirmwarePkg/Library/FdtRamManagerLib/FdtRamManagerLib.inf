@@ -1,0 +1,36 @@
+## @file
+#  RamManagerLib from the device tree ABL passes in x0, for liuqin builds without
+#  the Qualcomm vendor drivers (LIUQIN_VENDOR_HW = 0). See FdtRamManager.c.
+#
+#  Copyright (c) 2026, UniXNU-liuqin contributors. All rights reserved.
+#  SPDX-License-Identifier: BSD-2-Clause-Patent
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = FdtRamManagerLib
+  FILE_GUID                      = 0CF12B0A-8FBC-4AE7-91ED-6E8B4839689F
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = RamManagerLib|DXE_DRIVER
+
+[Sources]
+  FdtRamManager.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  UefiCpuPkg/UefiCpuPkg.dec
+  SiliciumPkg/SiliciumPkg.dec
+
+[LibraryClasses]
+  ArmMmuLib
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  FdtLib
+  HobLib
+  MemoryAllocationLib
+
+[Guids]
+  gSiliciumEntryArgHobGuid

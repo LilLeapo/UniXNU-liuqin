@@ -932,6 +932,9 @@ jobs:
           # uefi.elf (uefi.img of the stock release) instead, the way uefi-liuqin's
           # liuqin-uefi.yml does with binaries=liuqin. The vendor bytes stay in
           # this runner's checkout and leave CI only inside the encrypted products.
+          # With board.toml LIUQIN_VENDOR_HW = "0" (the default since the ClockDxe
+          # blackout of run 47125530534) scripts/gate-liuqin-uefi-vendor.py keeps
+          # every one of them out of the FD; they stay imported for "1".
           gh release download "${STOCK_RELEASE}" -R "${STOCK_REPO}" -p '*.7z' -D "${RUNNER_TEMP}/uefi-stock-dl"
           7zz x -y "-p${ARTIFACT_PASSWORD}" "-o${RUNNER_TEMP}/uefi-stock" "${RUNNER_TEMP}"/uefi-stock-dl/*.7z > /dev/null
           python3 - "${RUNNER_TEMP}/uefi-stock" <<'EOF'

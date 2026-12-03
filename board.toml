@@ -86,6 +86,15 @@ preflight = [
   # no DarwinBoot24 while [firmware] packages names it. The preflight copies the
   # driver in from the device repository before EDK II checks the paths.
   "scripts/prepare-liuqin-firmware-packages.py",
+  # With the stock Qualcomm DXE drivers in the firmware, the panel went dark when
+  # ClockDxe loaded and the boot went no further (2026-12-03, CI 47125530534 on
+  # the tablet); sheng documents the same stop on SM8550. This gates every
+  # Binaries/ module behind LIUQIN_VENDOR_HW in APRIORI.inc, DXE.inc and RAW.inc
+  # and, with the switch at 0, swaps in PlatformPeiLibNull and the device-tree
+  # RamManagerLib from drivers/LiuqinFirmware. It checks the result and fails the
+  # build when a vendor module would still load. Runs after the copy above, so
+  # the RamManagerLib package is in the tree.
+  "scripts/gate-liuqin-uefi-vendor.py",
 ]
 patches = [
   "Resources/MuPatches/AsmMacroLib.patch",
@@ -98,6 +107,7 @@ packages = [
   "{uefi}",
   "{tree}/package",
   "{tree}/drivers/DarwinBoot24",
+  "{tree}/drivers/LiuqinFirmware",
   "{edk2}",
   "{uefi}/Platforms/Xiaomi",
   "{uefi}/Platforms/Nothing",
@@ -117,6 +127,10 @@ MEMORY_PROTECTION = "TRUE"
 SHIP_MODE = "FALSE"
 BUILDID_STRING = "UniXNU-liuqin"
 LIUQIN_INITRD_DISK_ENABLED = "1" # Set 0 to isolate SEC/HOB without the disk DXE.
+# 0: no Qualcomm vendor DXE driver; Mu, SimpleFbDxe on the ABL frame buffer, the
+# disk DXE and DarwinBoot only, and DRAM from the device tree ABL passes. 1: the
+# stock driver set that stopped at ClockDxe. See scripts/gate-liuqin-uefi-vendor.py.
+LIUQIN_VENDOR_HW = "0"
 
 [payload]
 # The boot menu entry the firmware's DarwinBoot lists first, and the volume label of payload.img.

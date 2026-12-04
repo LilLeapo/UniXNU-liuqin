@@ -232,11 +232,17 @@ chip_id = "0x8010"
 #     sda, so userdata is sda35, the node /dev/block/by-name already reported.
 #   * The currently installed mainline GPT has userdata as entry 35, followed by
 #     linux_root and linux_home. The stock geometry restores userdata through the end
-#     of the 256 GB LUN 0: first_lba 0x2A1600, last_lba 0x3ADF7FA.
+#     of the 256 GB LUN 0: first_lba 0x2A1600, last_lba 0x3ADF3FA (61731834).
+#   * LUN 0 has 61731840 sectors. The backup GPT takes the last five (header at
+#     61731839), so 61731834 is the last usable LBA in the header of the installed
+#     table, and the end userdata grows to. This used to read 0x3ADF7FA, a slip in
+#     converting 61731834: it lies past the end of LUN 0, so PongUfsTransport, which
+#     wants last_lba equal to this value and below the block count, could match no
+#     GPT ("Pong userdata geometry changed" on the tablet, 2026-12-04).
 #   * The stock LUN 0 table has 35 entries; this tablet's Android node is sda35.
-# first_lba = 0x2A1600 (1 MiB aligned); last_lba = 0x3ADF7FA.
+# first_lba = 0x2A1600 (1 MiB aligned); last_lba = 0x3ADF3FA.
 first_lba = 0x2A1600
-last_lba = 0x3ADF7FA
+last_lba = 0x3ADF3FA
 lba_bytes = 4096
 # The node the install scripts expect userdata to resolve to: this tablet numbers it
 # 35 (LUN 0 has 35 partitions), where pong numbers it 13.
